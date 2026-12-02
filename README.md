@@ -1,0 +1,75 @@
+# 一笔 · 私人小账本
+
+手机优先的个人记账网站。GitHub 管理代码，Cloudflare Workers 提供网页和 API，D1 保存账单。支持收入/支出、分类、备注、编辑/删除、月份及关键词筛选、分类统计、预算、月度 CSV 和完整 JSON 备份/合并导入。
+
+## 部署到自己的 Cloudflare
+
+需要 Node.js 22+。在项目目录执行：
+
+```sh
+npm ci
+npx wrangler login
+npx wrangler d1 create yibi-ledger-db
+```
+
+把创建结果中的真实 `database_id` 填入 `wrangler.jsonc`，保留绑定名 `DB`。
+
+在本机生成登录密码的哈希（终端输入可见，不要在公开屏幕下运行）：
+
+```sh
+npm run password
+npx wrangler secret put LEDGER_PASSWORD_HASH
+```
+
+第二条命令提示时，粘贴上一条输出的 `盐:哈希` 整行。不要把密码或哈希提交到 GitHub。建议至少 12 位强密码。
+
+```sh
+npm run deploy
+```
+
+部署命令先把 schema 迁移应用到远程 D1，再发布 Worker。运行结束后使用 Wrangler 返回的实际 URL。不能把本项目当成纯静态 Pages 部署；API 需要 Worker 和 D1。
+
+## GitHub 自动部署
+
+Cloudflare 控制台 Workers & Pages → 创建 Worker → 导入此 GitHub 仓库：
+
+- 安装：`npm ci`
+- 构建：留空（本项目无需编译）
+- 部署命令：`npm run deploy`
+- 先创建 D1，并提交填好真实 database_id 的 wrangler.jsonc。
+- 在 Worker 的 Settings → Variables and Secrets 中添加 Secret `LEDGER_PASSWORD_HASH`。
+- 确认 D1 binding 的变量名为 `DB`。
+
+也可以用 Wrangler 完成首次部署，再连接 GitHub Builds。账单存在 D1，不在 GitHub；重新发布网页不会清空账单。
+
+## 本机开发和检查
+
+```sh
+npm ci
+npx wrangler d1 migrations apply DB --local
+```
+
+创建不提交的 `.dev.vars`，写入本机生成的 `LEDGER_PASSWORD_HASH="盐:哈希"`，然后：
+
+```sh
+npm run dev
+npm test
+npx wrangler deploy --dry-run
+```
+
+测试使用隔离的本机 D1，覆盖鉴权、来源检查、金额/日期、幂等更新、账单增改删、预算和退出，不操作远程账单。
+
+## 数据与使用边界
+
+- 单个私人账本，所有知道账本密码的人共用同一份数据；尚未提供多人独立账号。
+- 金额按人民币“分”存整数；日期按使用设备的本地日期。月度 CSV 导出当月全部账单。
+- 保存收到后端确认后才显示成功；离线无法记账。没有浏览器本地账单缓存，不承诺离线保存。
+- JSON 导入会合并账单，相同编号更新，预算保留当前值；中断可重试。最多 10000 条、5 MB。
+- 手机浏览器可使用“添加到主屏幕”；这是网页应用，不是原生 Android 安装包。
+- 登录有 IP 尝试次数限制，Cookie 使用 HttpOnly、Secure、SameSite=Strict；会话 7 天到期。
+- 更换密码哈希后，若需立即撤销旧登录，请在 D1 控制台执行 `DELETE FROM sessions;`。
+- 定期下载完整 JSON 备份。当前未对账单提供端到端加密，也未实现多人并发冲突处理。
+
+## 首次上线验收
+
+打开实际部署 URL，设置密码后登录，新增一笔账单，刷新确认，再在另一台设备登录核对同一条数据。确认编辑、删除、预算及导出正常。首次上线前账本应为空，不应出现演示账单。
