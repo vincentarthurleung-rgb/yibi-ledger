@@ -28,6 +28,7 @@ jobs:
           gradle-version: '8.11.1'
       - name: Generate offline assets
         run: node scripts/build-android-assets.mjs
+      - uses: android-actions/setup-android@v3
       - name: Install Android build tools
         run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
       - name: Build, test SQLite and lint
