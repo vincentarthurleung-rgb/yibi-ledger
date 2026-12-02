@@ -73,3 +73,9 @@ npx wrangler deploy --dry-run
 ## 首次上线验收
 
 打开实际部署 URL，设置密码后登录，新增一笔账单，刷新确认，再在另一台设备登录核对同一条数据。确认编辑、删除、预算及导出正常。首次上线前账本应为空，不应出现演示账单。
+
+## 手机配置密码
+
+最新部署完成后，访问账本站点的 `/password-setup.html`，在浏览器内生成密码哈希。密码与生成过程均不上传服务器。将生成的完整值保存为 Cloudflare Production 的 Secret `LEDGER_PASSWORD_HASH`，然后部署该配置。使用自己设置的原密码登录账本，而不是哈希值。
+
+若页面返回 404，请检查 Cloudflare GitHub 应用已授权本仓库，确认最新 main 提交已构建部署成功。
