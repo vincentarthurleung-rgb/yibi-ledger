@@ -4,5 +4,5 @@
   "main": "src/worker.js",
   "compatibility_date": "2026-12-01",
   "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
-  "d1_databases": [{ "binding": "DB", "database_name": "yibi-ledger-db", "database_id": "REPLACE_WITH_YOUR_D1_DATABASE_ID", "migrations_dir": "migrations" }]
+  "d1_databases": [{ "binding": "DB", "database_name": "yibi-ledger-db", "database_id": "dc8a0979-cbfc-4d8b-8947-c5b2ee6ffce2", "migrations_dir": "migrations" }]
 }
