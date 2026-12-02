@@ -1,10 +1,11 @@
+import {calculateLedger,ledgerDate} from './monthly-ledger.js';
 import {editAmount,amountInCents} from './quick-entry.js';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const cats={expense:['餐饮','购物','交通','学习','娱乐','居住','医疗','其他'],income:['生活费','工资','兼职','奖学金','红包','其他']};
 const icons={'餐饮':'🍜','购物':'🛍','交通':'🚇','学习':'📚','娱乐':'🎮','居住':'🏠','医疗':'💊','其他':'☕','生活费':'🌱','工资':'💼','兼职':'💻','奖学金':'🎓','红包':'🧧'};
 let entries=[],budget=0,filter='all',entryType='expense',category='餐饮',editing=null,busy=false;
 const money=n=>new Intl.NumberFormat('zh-CN',{style:'currency',currency:'CNY'}).format(n/100);
-const today=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;};
+const today=()=>ledgerDate();
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function toast(t){$('#toast').textContent=t;$('#toast').hidden=false;clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('#toast').hidden=true,3500);}
 async function api(path,method='GET',body){
@@ -61,9 +62,23 @@ $('#sync').onclick=()=>refresh().catch(e=>toast(e.message));window.addEventListe
 let quickType='expense',quickCategory='餐饮',quickValue='',quickId=crypto.randomUUID(),quickBusy=false,quickDate='',quickNote='';
 const quickChoices={expense:'餐饮',income:'生活费'};
 function renderQuickSummary(){
- const spent=entries.filter(e=>e.date===today()&&e.type==='expense').reduce((sum,e)=>sum+e.amount,0);
- $('#quick-today').textContent='今天支出 '+money(spent);
+ const account=calculateLedger(entries,today());
+ $('#quick-today').textContent='今天支出 '+money(account.todayExpense);
+ $('#monthly-balance').textContent=money(account.balance);
+ $('#monthly-balance').classList.toggle('overdrawn',account.balance<0);
+ $('#daily-allowance').textContent=money(account.allowance);
+ $('#daily-label').textContent='日均可用 · '+account.remainingDays+'天';
+ $('#saved-money').textContent=money(account.savings);
+ $('#saved-label').textContent=account.savingsShortfall?'存钱 · 有缺口':'存钱';
+ $('#savings-total').textContent=money(account.savings);
+ $('#savings-shortfall').hidden=!account.savingsShortfall;
+ $('#savings-shortfall').textContent='历史收支缺口 '+money(account.savingsShortfall);
+ $('#savings-period').textContent='已结算 '+account.settlements.length+' 个月 · 截至 '+account.month;
+ $('#savings-history').innerHTML=account.settlements.length?account.settlements.map(row=>`<div class="settlement-row"><div><strong>${esc(row.month)}</strong><small>收入 ${money(row.income)} · 支出 ${money(row.expense)}</small></div><span class="${row.net<0?'overdrawn':'income'}">${row.net<0?'抵扣 ':'存入 '}${money(Math.abs(row.net))}</span></div>`).join(''):'<p class="muted">月底有结余，下个月会自动计入这里。</p>';
+ $('#allowance-explanation').textContent='本月余额 '+money(account.balance)+' ÷ 剩余 '+account.remainingDays+' 天（含今天）'+(account.balance<0?'；当前已超支，可用额度为 0。':'。');
 }
+$('#savings-open').onclick=()=>{renderQuickSummary();$('#savings-dialog').showModal();};
+
 function renderQuickCategories(){
  $('#quick-categories').innerHTML=cats[quickType].map(c=>`<button type="button" data-quick-category="${c}" aria-pressed="${c===quickCategory}" class="${c===quickCategory?'selected':''}"><span>${icons[c]}</span>${c}</button>`).join('');
  $$('[data-quick-category]').forEach(b=>b.onclick=()=>{if(quickBusy)return;quickCategory=b.dataset.quickCategory;quickChoices[quickType]=quickCategory;renderQuickCategories();});
@@ -110,5 +125,12 @@ $('#quick-form').onsubmit=async e=>{
   $('#quick-save').disabled=!amountInCents(quickValue);$('#quick-amount').value=quickValue;
  }
 };
+let renderedDay=today();
+function refreshCalendar(){
+ const day=today();
+ if(day!==renderedDay){renderedDay=day;updateQuickOptions();if(!$('#app').hidden)render();}
+}
+setInterval(refreshCalendar,30000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshCalendar();});
 renderQuickCategories();renderQuickAmount();
 refresh().catch(e=>{if(e.message!=='请先登录账本')$('#login-error').textContent=e.message;});

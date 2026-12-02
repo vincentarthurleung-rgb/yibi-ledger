@@ -1,3 +1,4 @@
+import {calculateLedger} from '../public/monthly-ledger.js';
 const encoder = new TextEncoder();
 export const categories = { expense:['餐饮','购物','交通','学习','娱乐','居住','医疗','其他'], income:['生活费','工资','兼职','奖学金','红包','其他'] };
 const json = (data,status=200,headers={}) => Response.json(data,{status,headers:{'Cache-Control':'no-store',...headers}});
@@ -42,7 +43,7 @@ async function api(request,env) {
   if(path==='/api/logout' && method==='POST') { await env.DB.prepare('DELETE FROM sessions WHERE token_hash=?').bind(await sha(token)).run(); return json({ok:true},200,{'Set-Cookie':'ledger_session=; Path=/api; HttpOnly; Secure; SameSite=Strict; Max-Age=0'}); }
   if(path==='/api/data' && method==='GET') {
     const [entries,budget]=await Promise.all([env.DB.prepare('SELECT * FROM entries ORDER BY date DESC,created_at DESC').all(),env.DB.prepare("SELECT value FROM settings WHERE key='budget'").first()]);
-    return json({entries:entries.results,budget:Number(budget?.value||0)});
+    return json({entries:entries.results,budget:Number(budget?.value||0),accounting:calculateLedger(entries.results)});
   }
   if(path==='/api/entries' && method==='PUT') {
     const b=validateEntry(await request.json()),now=new Date().toISOString();
