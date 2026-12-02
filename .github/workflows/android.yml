@@ -1,0 +1,55 @@
+name: Build Android offline APK
+on:
+  push:
+    paths:
+      - 'android/**'
+      - 'public/**'
+      - 'scripts/build-local.mjs'
+      - 'scripts/build-android-assets.mjs'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Generate offline assets
+        run: node scripts/build-android-assets.mjs
+      - name: Install Android build tools
+        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Build, test SQLite and lint
+        run: gradle -p android --no-daemon testReleaseUnitTest assembleRelease lintRelease
+      - name: Verify and collect unsigned APK and official signer
+        run: |
+          mkdir -p release/android
+          cp android/app/build/outputs/apk/release/app-release-unsigned.apk release/android/Yibi_unsigned.apk
+          cp "$ANDROID_HOME/build-tools/35.0.0/lib/apksigner.jar" release/android/apksigner.jar
+          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -v 4 release/android/Yibi_unsigned.apk > release/android/alignment.txt
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions release/android/Yibi_unsigned.apk > release/android/permissions.txt
+          if grep -q 'android.permission.INTERNET' release/android/permissions.txt; then exit 1; fi
+          sha256sum release/android/Yibi_unsigned.apk > release/android/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: yibi-android-unsigned
+          path: release/android/
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: yibi-android-reports
+          path: |
+            android/app/build/reports/
+          retention-days: 14
