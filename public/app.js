@@ -70,7 +70,14 @@ $('#import').onchange=async e=>{const file=e.target.files[0];if(!file)return;try
 $('#sync').onclick=()=>refresh().catch(e=>toast(e.message));window.addEventListener('online',()=>{if(!$('#app').hidden)refresh().catch(e=>toast(e.message));});window.addEventListener('offline',()=>$('#sync').textContent='网络已断开，联网后重试');
 let quickType='expense',quickCategory='餐饮',quickValue='',quickId=crypto.randomUUID(),quickBusy=false,quickDate='',quickNote='';
 const quickChoices={expense:'餐饮',income:'生活费'};
+function updateTodayDate(){
+ const date=today(),parts=date.split('-');
+ const weekday='日一二三四五六'[new Date(date+'T00:00:00Z').getUTCDay()];
+ $('#today-date').dateTime=date;
+ $('#today-date').textContent=Number(parts[1])+'月'+Number(parts[2])+'日 · 周'+weekday;
+}
 function renderQuickSummary(){
+ updateTodayDate();
  const account=calculateLedger(entries,today());
  $('#quick-today').textContent='今天支出 '+money(account.todayExpense);
  $('#monthly-balance').textContent=money(account.balance);
@@ -145,9 +152,9 @@ $('#quick-form').onsubmit=async e=>{
 let renderedDay=today();
 function refreshCalendar(){
  const day=today();
- if(day!==renderedDay){renderedDay=day;updateQuickOptions();if(!$('#app').hidden)renderSafely();}
+ if(day!==renderedDay){renderedDay=day;updateTodayDate();updateQuickOptions();if(!$('#app').hidden)renderSafely();}
 }
 setInterval(refreshCalendar,30000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshCalendar();});
-renderQuickCategories();renderQuickAmount();
+updateTodayDate();renderQuickCategories();renderQuickAmount();
 refresh().catch(e=>{if(e.message!=='请先登录账本')$('#login-error').textContent=e.message;});
