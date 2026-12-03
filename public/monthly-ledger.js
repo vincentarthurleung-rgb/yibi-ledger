@@ -1,10 +1,10 @@
 // One calendar and one calculation for both the Worker and the page.
 // Settlements are derived from the authoritative entries: no duplicate transfers on refresh.
 export function ledgerDate(now=new Date()){
- const parts=new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now);
- const get=type=>parts.find(p=>p.type===type).value;
- return `${get('year')}-${get('month')}-${get('day')}`;
+ // Current Beijing calendar is UTC+8; avoid optional Intl time-zone APIs in old WebViews.
+ return new Date(now.getTime()+8*60*60*1000).toISOString().slice(0,10);
 }
+
 export function calculateLedger(entries,asOf=ledgerDate()){
  const month=asOf.slice(0,7),[year,monthNumber,day]=asOf.split('-').map(Number);
  const end=new Date(0);end.setUTCFullYear(year,monthNumber,0);

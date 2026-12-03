@@ -27,5 +27,7 @@ html=html.replace('<label class="button" for="import">选择文件</label><input
 html=html.replaceAll('一笔 · 个人离线版','一笔 · 本地应用版').replaceAll('个人离线版','本地应用版');
 html=html.replace('账单保存在当前浏览器的数据区，不在这个 HTML 文件里。请固定使用同一浏览器和同一份文件。','账单保存在这个应用的 SQLite 数据库里，不使用浏览器存储，也不会上传。');
 html=html.replace('清理浏览器数据、卸载浏览器、无痕浏览或更换手机可能导致记录丢失。请定期下载完整备份，换设备时用“导入备份”恢复。','清理浏览器不影响账单。卸载本应用、清理本应用数据或兼容运行环境数据前，请先导出备份到手机文件夹。换设备后使用“导入备份”恢复。');
+const version=readFileSync(resolve(root,'android/app/build.gradle'),'utf8').match(/versionName '([^']+)'/)[1];
+html=html.replace('<h2>本机保存</h2>','<h2>本机保存</h2><p class="muted">一笔离线版 '+version+'</p>');
 const output=resolve(root,'android/app/src/main/assets/index.html');mkdirSync(dirname(output),{recursive:true});writeFileSync(output,html);
 console.log(JSON.stringify({output,bytes:Buffer.byteLength(html),storage:'native SQLite',internetPermission:false}));

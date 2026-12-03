@@ -13,9 +13,19 @@ async function api(path,method='GET',body){
   const b=await r.json().catch(()=>({error:'服务器返回异常，请重试'}));
   if(!r.ok){if(r.status===401){$('#app').hidden=true;$('#login').hidden=false;entries=[];$$('dialog[open]').forEach(d=>d.close());}throw Error(b.error||'操作失败');}return b;
 }
-async function refresh(){ $('#sync').textContent='正在同步…';try{const data=await api('data');entries=data.entries;budget=data.budget;$('#login').hidden=true;$('#app').hidden=false;$('#sync').textContent='☁ 已与云端同步';render();}catch(e){$('#sync').textContent='同步失败，点击重试';throw e;} }
+async function refresh(){
+ $('#sync').textContent='正在同步…';let data;
+ try{data=await api('data');}catch(e){$('#sync').textContent='同步失败，点击重试';throw e;}
+ entries=data.entries;budget=data.budget;$('#login').hidden=true;$('#app').hidden=false;$('#sync').textContent='☁ 已与云端同步';
+ renderSafely();
+}
+function renderSafely(){
+ try{render();return true;}catch(error){console.error('Ledger display failed',error);toast('账单数据已保留，页面显示出错，请重新打开账本。');return false;}
+}
+
 const monthEntries=()=>entries.filter(e=>e.date.startsWith($('#month').value));
 function render(){
+  renderQuickSummary();
   const all=monthEntries(),expense=all.filter(e=>e.type==='expense').reduce((s,e)=>s+e.amount,0),income=all.filter(e=>e.type==='income').reduce((s,e)=>s+e.amount,0);
   $('#expense').textContent=money(expense);$('#income').textContent=money(income);$('#balance').textContent=money(income-expense);$('#count').textContent=`已记录 ${all.length} 笔账单`;
   $('#budget-text').textContent=budget?`${expense>budget?'已超预算':'预算剩余'} ${money(Math.abs(budget-expense))} · 预算 ${money(budget)}`:'设置预算，让花销心中有数';$('#budget-progress').style.width=(budget?Math.min(100,expense/budget*100):0)+'%';$('#budget-progress').style.background=expense>budget?'#ffcc9b':'#a8e4c7';
@@ -23,11 +33,10 @@ function render(){
   const found=all.filter(e=>(filter==='all'||e.type===filter)&&(!cat||e.category===cat)&&`${e.category} ${e.note}`.toLowerCase().includes(term));
   $('#result-count').textContent=`${found.length} 笔`;
   if(!found.length){$('#entries').innerHTML=`<div class="empty"><div class="empty-icon">▤</div><h2>${all.length?'没有找到对应的账单':'这个月，故事还没开始'}</h2><p>${all.length?'试试调整筛选条件，或换个关键词。':'一顿好吃的饭，一次期待的出行。<br>从第一笔记录开始，留意生活的小细节。'}</p>${all.length?'':'<button class="primary" id="empty-add">＋ 记下第一笔</button>'}</div>`;$('#empty-add')?.addEventListener('click',goQuick);}
-  else{const groups=Map.groupBy(found,e=>e.date);$('#entries').innerHTML=[...groups].map(([date,rows])=>{const exp=rows.filter(e=>e.type==='expense').reduce((s,e)=>s+e.amount,0),inc=rows.filter(e=>e.type==='income').reduce((s,e)=>s+e.amount,0);return `<div class="day-heading"><span>${esc(date)} ${['周日','周一','周二','周三','周四','周五','周六'][new Date(date+'T12:00:00').getDay()]}</span><span>${exp?'支 '+money(exp):''} ${inc?'收 '+money(inc):''}</span></div><div class="day-list">${rows.map(e=>`<button class="entry-row" data-id="${esc(e.id)}" aria-label="编辑 ${esc(e.category)} ${esc(money(e.amount))}"><span class="category-icon">${icons[e.category]||'☕'}</span><span class="entry-info"><strong>${esc(e.category)}</strong><small>${esc(e.note||'简单记一笔')}</small></span><span class="entry-amount ${e.type==='income'?'income':''}">${e.type==='income'?'+':'−'}${money(e.amount)}</span></button>`).join('')}</div>`;}).join('');$$('.entry-row').forEach(b=>b.onclick=()=>openEntry(entries.find(e=>e.id===b.dataset.id)));}
+  else{const groups=new Map();for(const entry of found){if(!groups.has(entry.date))groups.set(entry.date,[]);groups.get(entry.date).push(entry);}$('#entries').innerHTML=[...groups].map(([date,rows])=>{const exp=rows.filter(e=>e.type==='expense').reduce((s,e)=>s+e.amount,0),inc=rows.filter(e=>e.type==='income').reduce((s,e)=>s+e.amount,0);return `<div class="day-heading"><span>${esc(date)} ${['周日','周一','周二','周三','周四','周五','周六'][new Date(date+'T12:00:00').getDay()]}</span><span>${exp?'支 '+money(exp):''} ${inc?'收 '+money(inc):''}</span></div><div class="day-list">${rows.map(e=>`<button class="entry-row" data-id="${esc(e.id)}" aria-label="编辑 ${esc(e.category)} ${esc(money(e.amount))}"><span class="category-icon">${icons[e.category]||'☕'}</span><span class="entry-info"><strong>${esc(e.category)}</strong><small>${esc(e.note||'简单记一笔')}</small></span><span class="entry-amount ${e.type==='income'?'income':''}">${e.type==='income'?'+':'−'}${money(e.amount)}</span></button>`).join('')}</div>`;}).join('');$$('.entry-row').forEach(b=>b.onclick=()=>openEntry(entries.find(e=>e.id===b.dataset.id)));}
   const totals=cats.expense.map(cat=>({cat,total:all.filter(e=>e.type==='expense'&&e.category===cat).reduce((s,e)=>s+e.amount,0)})).filter(x=>x.total).sort((a,b)=>b.total-a.total);
   $('#category-stats').innerHTML=totals.length?totals.map(x=>`<div class="stat-row"><div class="stat-label"><span>${icons[x.cat]} ${x.cat}</span><span>${money(x.total)} · ${(x.total/expense*100).toFixed(1)}%</span></div><div class="stat-track"><i style="width:${x.total/expense*100}%"></i></div></div>`).join(''):'<p class="muted">本月还没有支出，记账后就能看到分类统计。</p>';
   const [y,m]=$('#month').value.split('-').map(Number);const elapsed=$('#month').value===today().slice(0,7)?new Date().getDate():new Date(y,m,0).getDate();
-  renderQuickSummary();
   $('#summary').innerHTML=`<p>总支出 <strong>${money(expense)}</strong>，总收入 <strong>${money(income)}</strong>。<br>日均支出 <strong>${money(Math.round(expense/elapsed))}</strong>。${totals.length?`<br>支出最多的分类是 <strong>${totals[0].cat}</strong>。`:''}</p>`;
 }
 function setType(type,keep=false){entryType=type;if(!keep)category=cats[type][0];$$('#entry-type button').forEach(b=>b.classList.toggle('selected',b.dataset.type===type));renderCats();}
@@ -55,7 +64,7 @@ $('#budget-form').onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.di
 $('#login-form').onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;$('#login-error').textContent='';try{await api('login','POST',{password:$('#password').value});$('#password').value='';await refresh();}catch(err){$('#login-error').textContent=err.message;}finally{b.disabled=false;}};
 $('#logout').onclick=async()=>{try{await api('logout','POST',{});entries=[];$('#app').hidden=true;$('#login').hidden=false;toast('已退出账本');}catch(e){toast(e.message);}};
 function download(name,body,type){const a=document.createElement('a'),url=URL.createObjectURL(new Blob([body],{type}));a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
-$('#export').onclick=()=>{const safe=s=>'"'+String(s).replace(/^[=+@\-\t\r]/,"'"+'$&').replaceAll('"','""')+'"';const rows=[['日期','收支','分类','金额（元）','备注'],...monthEntries().map(e=>[e.date,e.type==='expense'?'支出':'收入',e.category,(e.amount/100).toFixed(2),e.note])];download(`一笔账单_${$('#month').value}.csv`,'\ufeff'+rows.map(r=>r.map(safe).join(',')).join('\r\n'),'text/csv;charset=utf-8');};
+$('#export').onclick=()=>{const safe=s=>'"'+String(s).replace(/^[=+@\-\t\r]/,"'"+'$&').replace(/"/g,'""')+'"';const rows=[['日期','收支','分类','金额（元）','备注'],...monthEntries().map(e=>[e.date,e.type==='expense'?'支出':'收入',e.category,(e.amount/100).toFixed(2),e.note])];download(`一笔账单_${$('#month').value}.csv`,'\ufeff'+rows.map(r=>r.map(safe).join(',')).join('\r\n'),'text/csv;charset=utf-8');};
 $('#backup').onclick=()=>download(`一笔完整备份_${today()}.json`,JSON.stringify({format:'yibi-ledger-v1',exportedAt:new Date().toISOString(),budget,entries},null,2),'application/json');
 $('#import').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{if(file.size>5e6)throw Error('备份文件不能超过 5MB');const data=JSON.parse(await file.text());if(data.format!=='yibi-ledger-v1'||!Array.isArray(data.entries)||data.entries.length>10000)throw Error('请选择一笔导出的备份文件（最多 10000 条）');for(const r of data.entries){if(!/^[a-f0-9-]{36}$/i.test(r.id)||!cats[r.type]?.includes(r.category)||!Number.isSafeInteger(r.amount)||r.amount<=0||r.amount>999999999||!/^\d{4}-\d{2}-\d{2}$/.test(r.date)||new Date(r.date+'T12:00:00Z').toISOString().slice(0,10)!==r.date||typeof r.note!=='string'||r.note.length>200)throw Error('备份包含无效记录，未开始导入');}if(!confirm(`将合并 ${data.entries.length} 条记录；同一编号会覆盖。是否继续？`))return;$('#sync').textContent='正在导入，请勿关闭页面…';for(const r of data.entries)await api('entries','PUT',r);await refresh();toast('账单导入完成（预算保留当前设置）');}catch(err){toast('导入未完成：'+err.message);await refresh().catch(()=>{});}finally{e.target.value='';}};
 $('#sync').onclick=()=>refresh().catch(e=>toast(e.message));window.addEventListener('online',()=>{if(!$('#app').hidden)refresh().catch(e=>toast(e.message));});window.addEventListener('offline',()=>$('#sync').textContent='网络已断开，联网后重试');
@@ -113,22 +122,30 @@ $('#quick-form').onsubmit=async e=>{
  e.preventDefault();const amount=amountInCents(quickValue);if(quickBusy||!amount)return;
  quickBusy=true;$('#quick-save').disabled=true;$('#quick-save').textContent='保存中';$('#quick-error').hidden=true;
  $$('#quick-form button').forEach(b=>b.disabled=true);
- const now=new Date().toISOString();const record={id:quickId,type:quickType,amount,category:quickCategory,date:quickDate||today(),note:quickNote,created_at:now,updated_at:now};
+ let committed=false;
  try{
-  await api('entries','PUT',record);
+  const now=new Date().toISOString();const record={id:quickId,type:quickType,amount,category:quickCategory,date:quickDate||today(),note:quickNote,created_at:now,updated_at:now};
+  await api('entries','PUT',record);committed=true;
+  // Rotate the draft immediately after the durable write, before any rendering.
+  quickId=crypto.randomUUID();quickValue='';quickDate='';quickNote='';
   entries=entries.filter(x=>x.id!==record.id);entries.push(record);entries.sort((a,b)=>b.date.localeCompare(a.date)||b.created_at.localeCompare(a.created_at));
-  quickId=crypto.randomUUID();quickValue='';quickDate='';quickNote='';updateQuickOptions();render();
+  updateQuickOptions();const rendered=renderSafely();
   $('#quick-feedback').textContent='已保存 '+record.category+' '+money(record.amount);$('#sync').textContent='☁ 已保存到云端';
- }catch(err){$('#quick-error').textContent=err.message;$('#quick-error').hidden=false;$('#quick-feedback').textContent='未确认保存，可重试';}
+  if(!rendered)toast('记录已保存，显示更新失败。重新打开账本可读取已保存的记录。');
+ }catch(err){
+  if(committed){$('#quick-feedback').textContent='记录已保存';toast('记录已保存，页面更新失败，请重新打开账本。');}
+  else{$('#quick-error').textContent=err.message;$('#quick-error').hidden=false;$('#quick-feedback').textContent='未确认保存，可重试';toast('未保存：'+err.message);}
+ }
  finally{
   quickBusy=false;$$('#quick-form button').forEach(b=>b.disabled=false);$('#quick-save').innerHTML='保存<br><small>记一笔</small>';
   $('#quick-save').disabled=!amountInCents(quickValue);$('#quick-amount').value=quickValue;
  }
 };
+
 let renderedDay=today();
 function refreshCalendar(){
  const day=today();
- if(day!==renderedDay){renderedDay=day;updateQuickOptions();if(!$('#app').hidden)render();}
+ if(day!==renderedDay){renderedDay=day;updateQuickOptions();if(!$('#app').hidden)renderSafely();}
 }
 setInterval(refreshCalendar,30000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshCalendar();});

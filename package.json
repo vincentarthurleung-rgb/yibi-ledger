@@ -10,7 +10,8 @@
     "password": "node scripts/password.mjs"
   },
   "devDependencies": {
-    "wrangler": "4.170.0",
-    "miniflare": "5.20261129.0-beta"
+    "jsdom": "31.0.1",
+    "miniflare": "5.20261129.0-beta",
+    "wrangler": "4.170.0"
   }
 }
